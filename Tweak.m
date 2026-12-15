@@ -15,8 +15,6 @@ static NSString * const kDTokCustomFontPSKey   = @"DTok_v1_CustomFontPS";
 static NSString * const kDTokAccentIdxKey      = @"DTok_v1_AccentIdx";
 static NSString * const kDTokAdLevelKey        = @"DTok_v1_AdLevel";
 
-static NSInteger const kDTokFooterWrapTag      = 889966;
-static NSInteger const kDTokFooterBoxTag       = 991101;
 static NSInteger const kDTokFooterBtnTag       = 991102;
 
 static BOOL gDTokSafeBootActive = NO;
@@ -376,6 +374,7 @@ static void dtokScanStorage(double *cMB, double *tMB, double *gMB, double *total
     dtokLog([NSString stringWithFormat:@"Bắt đầu tải video: %@", url.lastPathComponent]);
     NSURLSessionDownloadTask *task = [[NSURLSession sharedSession] downloadTaskWithURL:url
                                                                    completionHandler:^(NSURL * _Nullable loc, NSURLResponse * _Nullable resp, NSError * _Nullable err) {
+        (void)resp;
         if (err || !loc) {
             [self notifyOnVC:hostVC title:@"Lỗi tải video" msg:err.localizedDescription ?: @"Không tải được tệp."];
             return;
@@ -606,10 +605,13 @@ static void dtokScanStorage(double *cMB, double *tMB, double *gMB, double *total
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    (void)tableView;
+    (void)section;
     return _items.count;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    (void)tableView;
     NSDictionary *item = _items[indexPath.row];
     NSString *type = item[@"type"];
 
@@ -857,6 +859,8 @@ static void dtokScanStorage(double *cMB, double *tMB, double *gMB, double *total
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    (void)tableView;
+    (void)section;
     double c = 0, t = 0, g = 0, tot = 0;
     dtokScanStorage(&c, &t, &g, &tot);
     NSString *sb = gDTokSafeBootActive ? @" • [SAFE BOOT]" : @"";
@@ -864,14 +868,19 @@ static void dtokScanStorage(double *cMB, double *tMB, double *gMB, double *total
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    (void)tableView;
+    (void)section;
     return @"DTok v1.0 – Clean Edition • Dev by Đức Duy © 2026";
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    (void)tableView;
+    (void)section;
     return _modules.count;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    (void)tableView;
     NSDictionary *m = _modules[indexPath.row];
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.backgroundColor = [UIColor colorWithRed:0.11f green:0.11f blue:0.14f alpha:1.0f];
