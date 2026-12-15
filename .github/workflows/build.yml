@@ -1,0 +1,29 @@
+name: Build DTok Dylib
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      THEOS: /Users/runner/theos
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+
+      - name: Build DTok.dylib
+        run: |
+          make
+
+      - name: Upload DTok.dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: DTok-v1.0-Dylib
+          path: .theos/obj/**/DTok.dylib
