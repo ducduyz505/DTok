@@ -27,11 +27,12 @@ jobs:
           TINFO_PATH=$(curl -fsSL http://archive.ubuntu.com/ubuntu/dists/jammy/universe/binary-amd64/Packages.xz \
             | xz -dc \
             | awk '/^Package: libtinfo5$/{p=1} p && /^Filename: /{print $2; exit}')
-          test -n "$TINFO_PATH"
-          curl -fsSL "http://archive.ubuntu.com/ubuntu/$TINFO_PATH" -o /tmp/legacy_deb/libtinfo5.deb
-          dpkg-deb -x /tmp/legacy_deb/libtinfo5.deb /tmp/legacy_deb/tinfo_ext
-          sudo cp -a /tmp/legacy_deb/tinfo_ext/lib/x86_64-linux-gnu/libtinfo.so.5* /usr/lib/x86_64-linux-gnu/
-          sudo ldconfig
+          if [ -n "$TINFO_PATH" ]; then
+            curl -fsSL "http://archive.ubuntu.com/ubuntu/$TINFO_PATH" -o /tmp/legacy_deb/libtinfo5.deb
+            dpkg-deb -x /tmp/legacy_deb/libtinfo5.deb /tmp/legacy_deb/tinfo_ext
+            sudo cp -a /tmp/legacy_deb/tinfo_ext/lib/x86_64-linux-gnu/libtinfo.so.5* /usr/lib/x86_64-linux-gnu/
+            sudo ldconfig
+          fi
 
       - name: Setup Theos & Toolchain
         run: |
@@ -63,7 +64,7 @@ jobs:
             *.zip)              unzip -q /tmp/toolchain_pkg -d "$THEOS/toolchain/linux/iphone" ;;
           esac
 
-      - name: Setup iOS SDK
+      - name: Setup iOS 14 SDK
         run: |
           mkdir -p "$THEOS/sdks"
           AUTH_HEADER=()
@@ -71,12 +72,17 @@ jobs:
             AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
           fi
 
-          SDK_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/xybp888/iOS-SDKs/releases \
-            | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS.*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+          SDK_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/theos/sdks/releases \
+            | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS14\\.[0-9]+\\.sdk\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+
+          if [ -z "$SDK_URL" ]; then
+            SDK_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/xybp888/iOS-SDKs/releases \
+              | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS14\\.[0-9]+\\.sdk\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+          fi
 
           if [ -z "$SDK_URL" ]; then
             SDK_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/theos/sdks/releases \
-              | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS.*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+              | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS1[1-4]\\.[0-9]+\\.sdk\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
           fi
 
           echo "Downloading SDK from: $SDK_URL"
