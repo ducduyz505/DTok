@@ -11,6 +11,7 @@ jobs:
     env:
       THEOS: /home/runner/theos
       THEOS_MAKE_JOBS: 4
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,17 +29,22 @@ jobs:
           git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
 
           mkdir -p "$THEOS/toolchain/linux/iphone"
-          ASSET_URL=$(curl -fsSL https://api.github.com/repos/sbingner/llvm-project/releases \
+          AUTH_HEADER=()
+          if [ -n "$GH_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+          fi
+
+          ASSET_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/sbingner/llvm-project/releases \
             | jq -r '[.[].assets[]?.browser_download_url | select(test("linux.*ios.*(clang|toolchain).*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
 
           if [ -z "$ASSET_URL" ]; then
-            ASSET_URL=$(curl -fsSL https://api.github.com/repos/theos/toolchain/releases \
+            ASSET_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/theos/toolchain/releases \
               | jq -r '[.[].assets[]?.browser_download_url | select(test("linux.*(amd64|x86_64).*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
           fi
 
           echo "Downloading toolchain from: $ASSET_URL"
           test -n "$ASSET_URL"
-          curl -fsSL "$ASSET_URL" -o /tmp/toolchain_pkg
+          curl -fsSL "${AUTH_HEADER[@]}" "$ASSET_URL" -o /tmp/toolchain_pkg
 
           case "$ASSET_URL" in
             *.tar.xz|*.tar.lzma) tar -xJf /tmp/toolchain_pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 ;;
@@ -50,17 +56,22 @@ jobs:
       - name: Setup iOS SDK
         run: |
           mkdir -p "$THEOS/sdks"
-          SDK_URL=$(curl -fsSL https://api.github.com/repos/xybp888/iOS-SDKs/releases \
+          AUTH_HEADER=()
+          if [ -n "$GH_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+          fi
+
+          SDK_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/xybp888/iOS-SDKs/releases \
             | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS.*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
 
           if [ -z "$SDK_URL" ]; then
-            SDK_URL=$(curl -fsSL https://api.github.com/repos/theos/sdks/releases \
+            SDK_URL=$(curl -fsSL "${AUTH_HEADER[@]}" https://api.github.com/repos/theos/sdks/releases \
               | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS.*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
           fi
 
           echo "Downloading SDK from: $SDK_URL"
           test -n "$SDK_URL"
-          curl -fsSL "$SDK_URL" -o /tmp/ios_sdk_pkg
+          curl -fsSL "${AUTH_HEADER[@]}" "$SDK_URL" -o /tmp/ios_sdk_pkg
 
           case "$SDK_URL" in
             *.tar.xz|*.tar.lzma) tar -xJf /tmp/ios_sdk_pkg -C "$THEOS/sdks" ;;
