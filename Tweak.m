@@ -899,19 +899,46 @@ static void dtokScanStorage(double *cMB, double *tMB, double *gMB, double *total
 @end
 
 // ============================================================================
-// 6. ĐIỂM GẮN MỞ DTOK (CỬ CHỈ TOÀN CỤC + TRANG CÀI ĐẶT / HỒ SƠ)
+// 6. ĐIỂM GẮN MỞ DTOK (OVERLAY WINDOW ĐỘC LẬP + NÚT NỔI KÉO THẢ)
 // ============================================================================
-static UIWindow *dtokKeyWindow(void) {
+@interface DTokPassThroughWindow : UIWindow
+@end
+
+@implementation DTokPassThroughWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit == self || hit == self.rootViewController.view) {
+        return nil;
+    }
+    return hit;
+}
+@end
+
+static DTokPassThroughWindow *gDTokOverlayWindow = nil;
+
+static UIWindowScene *dtokActiveWindowScene(void) {
     if (dtokIsAtLeastIOS(13, 0)) {
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive &&
-                [scene isKindOfClass:[UIWindowScene class]]) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
                 UIWindowScene *ws = (UIWindowScene *)scene;
-                for (UIWindow *win in ws.windows) {
-                    if (win.isKeyWindow) return win;
-                }
-                if (ws.windows.count > 0) return ws.windows.firstObject;
+                if (ws.activationState == UISceneActivationStateForegroundActive) return ws;
             }
+        }
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) return (UIWindowScene *)scene;
+        }
+    }
+    return nil;
+}
+
+static UIWindow *dtokMainAppWindow(void) {
+    UIWindowScene *ws = dtokActiveWindowScene();
+    if (ws) {
+        for (UIWindow *win in ws.windows) {
+            if (win != gDTokOverlayWindow && win.isKeyWindow) return win;
+        }
+        for (UIWindow *win in ws.windows) {
+            if (win != gDTokOverlayWindow && !win.isHidden) return win;
         }
     }
 #pragma clang diagnostic push
@@ -921,10 +948,13 @@ static UIWindow *dtokKeyWindow(void) {
 }
 
 static void dtokPresentHub(void) {
-    UIViewController *top = dtokKeyWindow().rootViewController;
+    UIWindow *mainWin = dtokMainAppWindow();
+    UIViewController *top = mainWin.rootViewController;
     while (top.presentedViewController) top = top.presentedViewController;
-    if (!top || ([top isKindOfClass:[UINavigationController class]] &&
-        [((UINavigationController *)top).topViewController isKindOfClass:[DTokSettingsHubVC class]])) {
+    if (!top) return;
+
+    if ([top isKindOfClass:[UINavigationController class]] &&
+        [((UINavigationController *)top).topViewController isKindOfClass:[DTokSettingsHubVC class]]) {
         return;
     }
 
@@ -942,123 +972,94 @@ static void dtokPresentHub(void) {
 
 @interface DTokEntryHelper : NSObject
 + (void)openDTokHub;
-+ (void)handleTwoFingerHold:(UILongPressGestureRecognizer *)gr;
++ (void)handleFloatingPan:(UIPanGestureRecognizer *)pan;
++ (void)setupOverlayWindow;
 @end
 
 @implementation DTokEntryHelper
+
 + (void)openDTokHub {
     dtokPresentHub();
 }
-+ (void)handleTwoFingerHold:(UILongPressGestureRecognizer *)gr {
-    if (gr.state == UIGestureRecognizerStateBegan) {
-        dtokPresentHub();
+
++ (void)handleFloatingPan:(UIPanGestureRecognizer *)pan {
+    UIView *btn = pan.view;
+    UIView *superview = btn.superview;
+    if (!btn || !superview) return;
+
+    CGPoint pt = [pan locationInView:superview];
+    CGFloat halfW = btn.bounds.size.width * 0.5f + 8.0f;
+    CGFloat halfH = btn.bounds.size.height * 0.5f + 44.0f;
+    pt.x = MIN(MAX(pt.x, halfW), superview.bounds.size.width - halfW);
+    pt.y = MIN(MAX(pt.y, halfH), superview.bounds.size.height - halfH);
+    btn.center = pt;
+
+    if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
+        CGFloat snapX = (btn.center.x < superview.bounds.size.width * 0.5f)
+            ? (btn.bounds.size.width * 0.5f + 10.0f)
+            : (superview.bounds.size.width - btn.bounds.size.width * 0.5f - 10.0f);
+        [UIView animateWithDuration:0.22f animations:^{
+            btn.center = CGPointMake(snapX, btn.center.y);
+        }];
     }
 }
-@end
 
-static BOOL dtokIsTargetSettingsTable(UITableView *tv) {
-    if (!tv || tv.bounds.size.width < 120) return NO;
-    UIResponder *r = tv;
-    int steps = 0;
-    while (r && steps < 12) {
-        if ([r isKindOfClass:[UIViewController class]]) {
-            NSString *cls = NSStringFromClass([r class]);
-            if ([cls containsString:@"Setting"] ||
-                [cls containsString:@"Account"] ||
-                [cls containsString:@"Privacy"] ||
-                [cls containsString:@"Profile"]) {
-                return YES;
-            }
-            NSString *title = ((UIViewController *)r).title ?: @"";
-            if ([title containsString:@"Cài đặt"] ||
-                [title containsString:@"Settings"] ||
-                [title containsString:@"Quyền riêng tư"] ||
-                [title containsString:@"Hồ sơ"] ||
-                [title containsString:@"Tài khoản"]) {
-                return YES;
-            }
-        }
-        r = [r nextResponder];
-        steps++;
++ (void)setupOverlayWindow {
+    if (gDTokOverlayWindow) {
+        gDTokOverlayWindow.hidden = NO;
+        return;
     }
-    return NO;
-}
 
-static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
-    if (!dtokIsTargetSettingsTable(tv)) return;
-    if (tv.tableFooterView && tv.tableFooterView.tag == kDTokFooterWrapTag) return;
+    CGRect bounds = [UIScreen mainScreen].bounds;
+    UIWindowScene *ws = dtokActiveWindowScene();
+    if (ws) {
+        gDTokOverlayWindow = [[DTokPassThroughWindow alloc] initWithWindowScene:ws];
+        gDTokOverlayWindow.frame = bounds;
+    } else {
+        gDTokOverlayWindow = [[DTokPassThroughWindow alloc] initWithFrame:bounds];
+    }
 
-    UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tv.bounds.size.width, 78)];
-    wrap.tag = kDTokFooterWrapTag;
-    wrap.backgroundColor = [UIColor clearColor];
+    gDTokOverlayWindow.windowLevel = UIWindowLevelAlert + 50.0f;
+    gDTokOverlayWindow.backgroundColor = [UIColor clearColor];
 
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(16, 10, tv.bounds.size.width - 32, 58)];
-    box.tag = kDTokFooterBoxTag;
-    box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    box.backgroundColor = [UIColor colorWithRed:0.09f green:0.10f blue:0.13f alpha:0.98f];
-    box.layer.cornerRadius = 14.0f;
-    box.layer.borderWidth = 1.2f;
-    box.layer.borderColor = dtokAccentColor().CGColor;
+    UIViewController *vc = [[UIViewController alloc] init];
+    vc.view.backgroundColor = [UIColor clearColor];
+    gDTokOverlayWindow.rootViewController = vc;
 
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
     btn.tag = kDTokFooterBtnTag;
-    btn.frame = box.bounds;
-    btn.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    btn.tintColor = dtokAccentColor();
-    btn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
-    [btn setTitle:@"⚡ DTok v1.0 • Clean Edition" forState:UIControlStateNormal];
+    btn.frame = CGRectMake(bounds.size.width - 56.0f, 150.0f, 46.0f, 46.0f);
+    btn.backgroundColor = [UIColor colorWithRed:0.08f green:0.09f blue:0.12f alpha:0.95f];
+    btn.layer.cornerRadius = 23.0f;
+    btn.layer.borderWidth = 1.6f;
+    btn.layer.borderColor = dtokAccentColor().CGColor;
+    btn.layer.shadowColor = [UIColor blackColor].CGColor;
+    btn.layer.shadowOpacity = 0.45f;
+    btn.layer.shadowRadius = 4.0f;
+    btn.layer.shadowOffset = CGSizeMake(0, 2);
+    btn.titleLabel.font = [UIFont systemFontOfSize:20.0f weight:UIFontWeightBold];
+    [btn setTitle:@"⚡" forState:UIControlStateNormal];
+    [btn addTarget:self action:@selector(openDTokHub) forControlEvents:UIControlEventTouchUpInside];
 
-    SEL act = NSSelectorFromString(@"openDTokHub");
-    Class helperCls = objc_getClass("DTokEntryHelper");
-    if (helperCls && [helperCls respondsToSelector:act]) {
-        [btn addTarget:helperCls action:act forControlEvents:UIControlEventTouchUpInside];
-    }
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleFloatingPan:)];
+    [btn addGestureRecognizer:pan];
 
-    [box addSubview:btn];
-    [wrap addSubview:box];
-    tv.tableFooterView = wrap;
+    [vc.view addSubview:btn];
+    gDTokOverlayWindow.hidden = NO;
+    dtokLog(@"Đã khởi tạo Overlay Window nút nổi ⚡ thành công.");
 }
+
+@end
 
 // ============================================================================
 // 7. OBJECTIVE-C CATEGORIES & METHOD SWIZZLING (THUẦN OBJC, KHÔNG LOGOS)
 // ============================================================================
-@implementation UIWindow (DTokSwizzle)
-- (void)dtokAttachGlobalGestures {
-    if (objc_getAssociatedObject(self, @selector(dtokAttachGlobalGestures))) return;
-    objc_setAssociatedObject(self, @selector(dtokAttachGlobalGestures), @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-    // Chạm 3 ngón tay cùng lúc -> Mở menu DTok
-    UITapGestureRecognizer *threeFingerTap = [[UITapGestureRecognizer alloc] initWithTarget:[DTokEntryHelper class] action:@selector(openDTokHub)];
-    threeFingerTap.numberOfTouchesRequired = 3;
-    threeFingerTap.numberOfTapsRequired = 1;
-    threeFingerTap.cancelsTouchesInView = NO;
-    [self addGestureRecognizer:threeFingerTap];
-
-    // Nhấn giữ 2 ngón tay 0.8 giây -> Mở menu DTok
-    UILongPressGestureRecognizer *twoFingerHold = [[UILongPressGestureRecognizer alloc] initWithTarget:[DTokEntryHelper class] action:@selector(handleTwoFingerHold:)];
-    twoFingerHold.numberOfTouchesRequired = 2;
-    twoFingerHold.minimumPressDuration = 0.8;
-    twoFingerHold.cancelsTouchesInView = NO;
-    [self addGestureRecognizer:twoFingerHold];
-}
-
-- (void)dtok_makeKeyAndVisible {
-    [self dtok_makeKeyAndVisible];
-    [self dtokAttachGlobalGestures];
-}
-
-- (void)dtok_didMoveToSuperview {
-    [self dtok_didMoveToSuperview];
-    [self dtokAttachGlobalGestures];
-}
-@end
-
 @implementation UITableView (DTokSwizzle)
 - (void)dtok_didMoveToWindow {
     [self dtok_didMoveToWindow];
-    if (self.window) {
+    if (self.window && self.window != gDTokOverlayWindow) {
         [DTokSafeBootMonitor armOnLaunch];
-        dtokAttachEntryFooterIfNeeded(self);
+        [DTokEntryHelper setupOverlayWindow];
         if (!gDTokSafeBootActive && dtokBool(@"mod_oled", NO) && dtokBool(@"oled_pure_black", YES)) {
             self.backgroundColor = [UIColor blackColor];
         }
@@ -1069,9 +1070,7 @@ static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
 @implementation UIView (DTokSwizzle)
 - (void)dtok_didMoveToWindow {
     [self dtok_didMoveToWindow];
-    if (gDTokSafeBootActive || !self.window) return;
-
-    [self.window dtokAttachGlobalGestures];
+    if (gDTokSafeBootActive || !self.window || self.window == gDTokOverlayWindow) return;
 
     if (dtokBool(@"mod_oled", NO) && dtokBool(@"oled_pure_black", YES)) {
         NSString *cls = NSStringFromClass([self class]);
@@ -1085,9 +1084,9 @@ static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
     NSInteger adLv = dtokInt(kDTokAdLevelKey, 1);
     if (dtokBool(@"mod_privacy", YES) && adLv > 0) {
         NSString *cls = NSStringFromClass([self class]);
-        BOOL isAdView = ([cls containsString:@"Ad"] && ![cls containsString:@"Add"] && ![cls containsString:@"Read"]) ||
-                        [cls containsString:@"Splash"] ||
-                        [cls containsString:@"Sponsored"];
+        BOOL isAdView = [cls containsString:@"SplashAd"] ||
+                        [cls containsString:@"BannerAd"] ||
+                        [cls containsString:@"SponsoredView"];
         if (isAdView && ![self isKindOfClass:[UITableViewCell class]] && ![self isKindOfClass:[UICollectionViewCell class]]) {
             self.hidden = YES;
         }
@@ -1122,12 +1121,18 @@ static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
 __attribute__((constructor))
 static void dtokInit(void) {
     @autoreleasepool {
-        dtokSwizzleInstance([UIWindow class],    @selector(makeKeyAndVisible), @selector(dtok_makeKeyAndVisible));
-        dtokSwizzleInstance([UIWindow class],    @selector(didMoveToSuperview),@selector(dtok_didMoveToSuperview));
-        dtokSwizzleInstance([UITableView class], @selector(didMoveToWindow),   @selector(dtok_didMoveToWindow));
-        dtokSwizzleInstance([UIView class],      @selector(didMoveToWindow),   @selector(dtok_didMoveToWindow));
-        dtokSwizzleInstance([UILabel class],     @selector(setFont:),          @selector(dtok_setFont:));
-        dtokSwizzleInstance([UITextView class],  @selector(setFont:),          @selector(dtok_setFont:));
-        dtokSwizzleInstance([UIButton class],    @selector(layoutSubviews),    @selector(dtok_layoutSubviews));
+        dtokSwizzleInstance([UITableView class], @selector(didMoveToWindow), @selector(dtok_didMoveToWindow));
+        dtokSwizzleInstance([UIView class],      @selector(didMoveToWindow), @selector(dtok_didMoveToWindow));
+        dtokSwizzleInstance([UILabel class],     @selector(setFont:),        @selector(dtok_setFont:));
+        dtokSwizzleInstance([UITextView class],  @selector(setFont:),        @selector(dtok_setFont:));
+        dtokSwizzleInstance([UIButton class],    @selector(layoutSubviews),  @selector(dtok_layoutSubviews));
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [DTokSafeBootMonitor armOnLaunch];
+            [DTokEntryHelper setupOverlayWindow];
+            [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:YES block:^(__unused NSTimer *t) {
+                [DTokEntryHelper setupOverlayWindow];
+            }];
+        });
     }
 }
