@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       THEOS: /home/runner/theos
+      THEOS_MAKE_JOBS: 4
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -19,21 +20,13 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libxml2-dev libssl-dev
+          sudo apt-get install -y make perl git curl xz-utils zstd unzip libxml2-dev libssl-dev python3
 
-      - name: Setup Theos & Toolchain
+      - name: Install Theos & Toolchain
         run: |
           rm -rf "$THEOS"
           git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
-          if [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null)" ]; then
-            rm -rf "$THEOS/sdks"
-            git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
-          fi
-          mkdir -p "$THEOS/toolchain/linux/iphone"
-          curl -fsSL "https://github.com/theos/toolchain/releases/download/v0.6/linux-amd64-toolchain.tar.xz" -o /tmp/tc.tar.xz || \
-          curl -fsSL "https://github.com/theos/toolchain/releases/latest/download/linux-amd64-toolchain.tar.xz" -o /tmp/tc.tar.xz
-          file /tmp/tc.tar.xz
-          tar -xJf /tmp/tc.tar.xz -C "$THEOS/toolchain/linux/iphone" --strip-components=1
+          curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos | bash
 
       - name: Build DTok.dylib
         run: |
