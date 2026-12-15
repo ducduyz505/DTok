@@ -7,23 +7,30 @@ on:
 
 jobs:
   build:
-    runs-on: unbutu-latest
+    runs-on: ubuntu-latest
     env:
-      THEOS: /Users/runner/theos
+      THEOS: /home/runner/theos
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
-      - name: Setup Theos (No Logos)
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang make perl git curl xz-utils libxml2-dev libssl-dev
+
+      - name: Setup Theos & Toolchain
         run: |
           git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
-          git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks" || true
+          git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
+          mkdir -p "$THEOS/toolchain/linux/iphone"
+          curl -sL https://github.com/sbingner/llvm-project/releases/download/v14.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma | tar -xJ -C "$THEOS/toolchain/linux/iphone" --strip-components=1
 
       - name: Build DTok.dylib
         run: |
-          make -j$(sysctl -n hw.ncpu)
+          make -j$(nproc)
 
       - name: Upload DTok.dylib
         uses: actions/upload-artifact@v4
