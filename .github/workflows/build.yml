@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       THEOS: /home/runner/theos
       THEOS_MAKE_JOBS: 4
@@ -20,13 +20,36 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make perl git curl xz-utils zstd unzip libxml2-dev libssl-dev python3
+          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libssl-dev libxml2-dev python3 jq
 
-      - name: Install Theos & Toolchain
+      - name: Setup Theos & Toolchain
         run: |
           rm -rf "$THEOS"
           git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
-          curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos | bash
+          if [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null)" ]; then
+            rm -rf "$THEOS/sdks"
+            git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
+          fi
+
+          mkdir -p "$THEOS/toolchain/linux/iphone"
+          ASSET_URL=$(curl -fsSL https://api.github.com/repos/sbingner/llvm-project/releases \
+            | jq -r '[.[].assets[]?.browser_download_url | select(test("linux.*ios.*(clang|toolchain).*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+
+          if [ -z "$ASSET_URL" ]; then
+            ASSET_URL=$(curl -fsSL https://api.github.com/repos/theos/toolchain/releases \
+              | jq -r '[.[].assets[]?.browser_download_url | select(test("linux.*(amd64|x86_64).*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+          fi
+
+          echo "Downloading toolchain from: $ASSET_URL"
+          test -n "$ASSET_URL"
+          curl -fsSL "$ASSET_URL" -o /tmp/toolchain_pkg
+
+          case "$ASSET_URL" in
+            *.tar.xz|*.tar.lzma) tar -xJf /tmp/toolchain_pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 ;;
+            *.tar.zst)          tar --zstd -xf /tmp/toolchain_pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 ;;
+            *.tar.gz|*.tgz)     tar -xzf /tmp/toolchain_pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 ;;
+            *.zip)              unzip -q /tmp/toolchain_pkg -d "$THEOS/toolchain/linux/iphone" ;;
+          esac
 
       - name: Build DTok.dylib
         run: |
