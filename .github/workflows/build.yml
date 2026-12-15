@@ -33,6 +33,12 @@ jobs:
           if [ -n "$NCURSES6" ] && [ ! -e "$LIB_DIR/libncurses.so.5" ]; then
             sudo ln -sfn "$NCURSES6" "$LIB_DIR/libncurses.so.5"
           fi
+
+          XML2_CUR=$(find "$LIB_DIR" -maxdepth 1 -name "libxml2.so.*" ! -name "libxml2.so.2*" | sort -V | tail -n 1)
+          if [ -n "$XML2_CUR" ] && [ ! -e "$LIB_DIR/libxml2.so.2" ]; then
+            sudo ln -sfn "$XML2_CUR" "$LIB_DIR/libxml2.so.2"
+          fi
+
           sudo ldconfig
 
       - name: Setup Theos & Toolchain
