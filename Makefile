@@ -9,4 +9,4 @@ DTok_FRAMEWORKS = UIKit Foundation CoreText Photos AVFoundation
 DTok_CFLAGS = -fobjc-arc
 
 include $(THEOS)/makefiles/common.mk
-include $(THEOS_MAKE_PATH)/tweak.mk
+include $(THEOS_MAKE_PATH)/tweak.mk 
