@@ -7,34 +7,30 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     env:
       THEOS: /home/runner/theos
       THEOS_MAKE_JOBS: 4
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      LD_LIBRARY_PATH: /opt/legacy-libs
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
-      - name: Install Dependencies & Legacy Shims
+      - name: Install Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libssl-dev libxml2-dev python3 jq
 
-          sudo mkdir -p /opt/legacy-libs /tmp/legacy_deb
-          curl -fsSL http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb -o /tmp/legacy_deb/libtinfo5.deb
-          curl -fsSL http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.13+dfsg-1ubuntu0.4_amd64.deb -o /tmp/legacy_deb/libxml2.deb \
-            || curl -fsSL http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-0.4ubuntu0.2_amd64.deb -o /tmp/legacy_deb/libxml2.deb
-
+          mkdir -p /tmp/legacy_deb/tinfo_ext
+          TINFO_PATH=$(curl -fsSL http://archive.ubuntu.com/ubuntu/dists/jammy/universe/binary-amd64/Packages.xz \
+            | xz -dc \
+            | awk '/^Package: libtinfo5$/{p=1} p && /^Filename: /{print $2; exit}')
+          test -n "$TINFO_PATH"
+          curl -fsSL "http://archive.ubuntu.com/ubuntu/$TINFO_PATH" -o /tmp/legacy_deb/libtinfo5.deb
           dpkg-deb -x /tmp/legacy_deb/libtinfo5.deb /tmp/legacy_deb/tinfo_ext
-          dpkg-deb -x /tmp/legacy_deb/libxml2.deb /tmp/legacy_deb/xml2_ext
-
-          sudo cp -a /tmp/legacy_deb/tinfo_ext/lib/x86_64-linux-gnu/libtinfo.so.5* /opt/legacy-libs/
-          sudo cp -a /tmp/legacy_deb/xml2_ext/usr/lib/x86_64-linux-gnu/libxml2.so.2* /opt/legacy-libs/
-          echo "/opt/legacy-libs" | sudo tee /etc/ld.so.conf.d/legacy-libs.conf >/dev/null
+          sudo cp -a /tmp/legacy_deb/tinfo_ext/lib/x86_64-linux-gnu/libtinfo.so.5* /usr/lib/x86_64-linux-gnu/
           sudo ldconfig
 
       - name: Setup Theos & Toolchain
