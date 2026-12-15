@@ -23,8 +23,12 @@ jobs:
 
       - name: Setup Theos & Toolchain
         run: |
+          rm -rf "$THEOS"
           git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
-          git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
+          if [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null)" ]; then
+            rm -rf "$THEOS/sdks"
+            git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
+          fi
           mkdir -p "$THEOS/toolchain/linux/iphone"
           curl -sL https://github.com/sbingner/llvm-project/releases/download/v14.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma | tar -xJ -C "$THEOS/toolchain/linux/iphone" --strip-components=1
 
