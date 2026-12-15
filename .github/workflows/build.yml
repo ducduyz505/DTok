@@ -83,6 +83,10 @@ jobs:
           find "$THEOS/sdks" -maxdepth 3 -name "*.sdk" -exec ln -sfn {} "$THEOS/sdks/" \; 2>/dev/null || true
           ls -la "$THEOS/sdks"
 
+      - name: Update Theos Vendor
+        run: |
+          yes | "$THEOS/bin/update-theos" || "$THEOS/bin/update-theos"
+
       - name: Build DTok.dylib
         run: |
           make -j$(nproc)
