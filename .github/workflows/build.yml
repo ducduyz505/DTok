@@ -19,7 +19,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make perl git curl xz-utils libxml2-dev libssl-dev
+          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libxml2-dev libssl-dev
 
       - name: Setup Theos & Toolchain
         run: |
@@ -30,7 +30,10 @@ jobs:
             git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
           fi
           mkdir -p "$THEOS/toolchain/linux/iphone"
-          curl -sL https://github.com/sbingner/llvm-project/releases/download/v14.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma | tar -xJ -C "$THEOS/toolchain/linux/iphone" --strip-components=1
+          curl -fsSL "https://github.com/theos/toolchain/releases/download/v0.6/linux-amd64-toolchain.tar.xz" -o /tmp/tc.tar.xz || \
+          curl -fsSL "https://github.com/theos/toolchain/releases/latest/download/linux-amd64-toolchain.tar.xz" -o /tmp/tc.tar.xz
+          file /tmp/tc.tar.xz
+          tar -xJf /tmp/tc.tar.xz -C "$THEOS/toolchain/linux/iphone" --strip-components=1
 
       - name: Build DTok.dylib
         run: |
