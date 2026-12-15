@@ -12,33 +12,29 @@ jobs:
       THEOS: /home/runner/theos
       THEOS_MAKE_JOBS: 4
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      LD_LIBRARY_PATH: /opt/legacy-libs
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Legacy Shims
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libssl-dev libxml2-dev python3 jq libncurses-dev
+          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libssl-dev libxml2-dev python3 jq
 
-          LIB_DIR="/usr/lib/x86_64-linux-gnu"
-          TINFO6=$(find "$LIB_DIR" -name "libtinfo.so.6*" | head -n 1)
-          if [ -n "$TINFO6" ] && [ ! -e "$LIB_DIR/libtinfo.so.5" ]; then
-            sudo ln -sfn "$TINFO6" "$LIB_DIR/libtinfo.so.5"
-          fi
+          sudo mkdir -p /opt/legacy-libs /tmp/legacy_deb
+          curl -fsSL http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb -o /tmp/legacy_deb/libtinfo5.deb
+          curl -fsSL http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.9.13+dfsg-1ubuntu0.4_amd64.deb -o /tmp/legacy_deb/libxml2.deb \
+            || curl -fsSL http://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-0.4ubuntu0.2_amd64.deb -o /tmp/legacy_deb/libxml2.deb
 
-          NCURSES6=$(find "$LIB_DIR" -name "libncurses.so.6*" | head -n 1)
-          if [ -n "$NCURSES6" ] && [ ! -e "$LIB_DIR/libncurses.so.5" ]; then
-            sudo ln -sfn "$NCURSES6" "$LIB_DIR/libncurses.so.5"
-          fi
+          dpkg-deb -x /tmp/legacy_deb/libtinfo5.deb /tmp/legacy_deb/tinfo_ext
+          dpkg-deb -x /tmp/legacy_deb/libxml2.deb /tmp/legacy_deb/xml2_ext
 
-          XML2_CUR=$(find "$LIB_DIR" -maxdepth 1 -name "libxml2.so.*" ! -name "libxml2.so.2*" | sort -V | tail -n 1)
-          if [ -n "$XML2_CUR" ] && [ ! -e "$LIB_DIR/libxml2.so.2" ]; then
-            sudo ln -sfn "$XML2_CUR" "$LIB_DIR/libxml2.so.2"
-          fi
-
+          sudo cp -a /tmp/legacy_deb/tinfo_ext/lib/x86_64-linux-gnu/libtinfo.so.5* /opt/legacy-libs/
+          sudo cp -a /tmp/legacy_deb/xml2_ext/usr/lib/x86_64-linux-gnu/libxml2.so.2* /opt/legacy-libs/
+          echo "/opt/legacy-libs" | sudo tee /etc/ld.so.conf.d/legacy-libs.conf >/dev/null
           sudo ldconfig
 
       - name: Setup Theos & Toolchain
