@@ -21,7 +21,19 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libssl-dev libxml2-dev python3 jq
+          sudo apt-get install -y clang make perl git curl xz-utils zstd unzip libssl-dev libxml2-dev python3 jq libncurses-dev
+
+          LIB_DIR="/usr/lib/x86_64-linux-gnu"
+          TINFO6=$(find "$LIB_DIR" -name "libtinfo.so.6*" | head -n 1)
+          if [ -n "$TINFO6" ] && [ ! -e "$LIB_DIR/libtinfo.so.5" ]; then
+            sudo ln -sfn "$TINFO6" "$LIB_DIR/libtinfo.so.5"
+          fi
+
+          NCURSES6=$(find "$LIB_DIR" -name "libncurses.so.6*" | head -n 1)
+          if [ -n "$NCURSES6" ] && [ ! -e "$LIB_DIR/libncurses.so.5" ]; then
+            sudo ln -sfn "$NCURSES6" "$LIB_DIR/libncurses.so.5"
+          fi
+          sudo ldconfig
 
       - name: Setup Theos & Toolchain
         run: |
