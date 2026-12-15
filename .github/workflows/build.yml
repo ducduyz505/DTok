@@ -26,10 +26,6 @@ jobs:
         run: |
           rm -rf "$THEOS"
           git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
-          if [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null)" ]; then
-            rm -rf "$THEOS/sdks"
-            git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
-          fi
 
           mkdir -p "$THEOS/toolchain/linux/iphone"
           ASSET_URL=$(curl -fsSL https://api.github.com/repos/sbingner/llvm-project/releases \
@@ -50,6 +46,31 @@ jobs:
             *.tar.gz|*.tgz)     tar -xzf /tmp/toolchain_pkg -C "$THEOS/toolchain/linux/iphone" --strip-components=1 ;;
             *.zip)              unzip -q /tmp/toolchain_pkg -d "$THEOS/toolchain/linux/iphone" ;;
           esac
+
+      - name: Setup iOS SDK
+        run: |
+          mkdir -p "$THEOS/sdks"
+          SDK_URL=$(curl -fsSL https://api.github.com/repos/xybp888/iOS-SDKs/releases \
+            | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS.*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+
+          if [ -z "$SDK_URL" ]; then
+            SDK_URL=$(curl -fsSL https://api.github.com/repos/theos/sdks/releases \
+              | jq -r '[.[].assets[]?.browser_download_url | select(test("iPhoneOS.*\\.(tar\\.(xz|lzma|gz|zst)|zip)$"; "i"))][0] // empty')
+          fi
+
+          echo "Downloading SDK from: $SDK_URL"
+          test -n "$SDK_URL"
+          curl -fsSL "$SDK_URL" -o /tmp/ios_sdk_pkg
+
+          case "$SDK_URL" in
+            *.tar.xz|*.tar.lzma) tar -xJf /tmp/ios_sdk_pkg -C "$THEOS/sdks" ;;
+            *.tar.zst)          tar --zstd -xf /tmp/ios_sdk_pkg -C "$THEOS/sdks" ;;
+            *.tar.gz|*.tgz)     tar -xzf /tmp/ios_sdk_pkg -C "$THEOS/sdks" ;;
+            *.zip)              unzip -q /tmp/ios_sdk_pkg -d "$THEOS/sdks" ;;
+          esac
+
+          find "$THEOS/sdks" -maxdepth 3 -name "*.sdk" -exec ln -sfn {} "$THEOS/sdks/" \; 2>/dev/null || true
+          ls -la "$THEOS/sdks"
 
       - name: Build DTok.dylib
         run: |
