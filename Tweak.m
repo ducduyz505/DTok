@@ -899,7 +899,7 @@ static void dtokScanStorage(double *cMB, double *tMB, double *gMB, double *total
 @end
 
 // ============================================================================
-// 6. ĐIỂM GẮN MỞ DTOK (TRANG CÀI ĐẶT / HỒ SƠ / TÀI KHOẢN)
+// 6. ĐIỂM GẮN MỞ DTOK (CỬ CHỈ TOÀN CỤC + TRANG CÀI ĐẶT / HỒ SƠ)
 // ============================================================================
 static UIWindow *dtokKeyWindow(void) {
     if (dtokIsAtLeastIOS(13, 0)) {
@@ -942,11 +942,17 @@ static void dtokPresentHub(void) {
 
 @interface DTokEntryHelper : NSObject
 + (void)openDTokHub;
++ (void)handleTwoFingerHold:(UILongPressGestureRecognizer *)gr;
 @end
 
 @implementation DTokEntryHelper
 + (void)openDTokHub {
     dtokPresentHub();
+}
++ (void)handleTwoFingerHold:(UILongPressGestureRecognizer *)gr {
+    if (gr.state == UIGestureRecognizerStateBegan) {
+        dtokPresentHub();
+    }
 }
 @end
 
@@ -1016,6 +1022,37 @@ static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
 // ============================================================================
 // 7. OBJECTIVE-C CATEGORIES & METHOD SWIZZLING (THUẦN OBJC, KHÔNG LOGOS)
 // ============================================================================
+@implementation UIWindow (DTokSwizzle)
+- (void)dtokAttachGlobalGestures {
+    if (objc_getAssociatedObject(self, @selector(dtokAttachGlobalGestures))) return;
+    objc_setAssociatedObject(self, @selector(dtokAttachGlobalGestures), @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    // Chạm 3 ngón tay cùng lúc -> Mở menu DTok
+    UITapGestureRecognizer *threeFingerTap = [[UITapGestureRecognizer alloc] initWithTarget:[DTokEntryHelper class] action:@selector(openDTokHub)];
+    threeFingerTap.numberOfTouchesRequired = 3;
+    threeFingerTap.numberOfTapsRequired = 1;
+    threeFingerTap.cancelsTouchesInView = NO;
+    [self addGestureRecognizer:threeFingerTap];
+
+    // Nhấn giữ 2 ngón tay 0.8 giây -> Mở menu DTok
+    UILongPressGestureRecognizer *twoFingerHold = [[UILongPressGestureRecognizer alloc] initWithTarget:[DTokEntryHelper class] action:@selector(handleTwoFingerHold:)];
+    twoFingerHold.numberOfTouchesRequired = 2;
+    twoFingerHold.minimumPressDuration = 0.8;
+    twoFingerHold.cancelsTouchesInView = NO;
+    [self addGestureRecognizer:twoFingerHold];
+}
+
+- (void)dtok_makeKeyAndVisible {
+    [self dtok_makeKeyAndVisible];
+    [self dtokAttachGlobalGestures];
+}
+
+- (void)dtok_didMoveToSuperview {
+    [self dtok_didMoveToSuperview];
+    [self dtokAttachGlobalGestures];
+}
+@end
+
 @implementation UITableView (DTokSwizzle)
 - (void)dtok_didMoveToWindow {
     [self dtok_didMoveToWindow];
@@ -1033,6 +1070,8 @@ static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
 - (void)dtok_didMoveToWindow {
     [self dtok_didMoveToWindow];
     if (gDTokSafeBootActive || !self.window) return;
+
+    [self.window dtokAttachGlobalGestures];
 
     if (dtokBool(@"mod_oled", NO) && dtokBool(@"oled_pure_black", YES)) {
         NSString *cls = NSStringFromClass([self class]);
@@ -1083,10 +1122,12 @@ static void dtokAttachEntryFooterIfNeeded(UITableView *tv) {
 __attribute__((constructor))
 static void dtokInit(void) {
     @autoreleasepool {
-        dtokSwizzleInstance([UITableView class], @selector(didMoveToWindow), @selector(dtok_didMoveToWindow));
-        dtokSwizzleInstance([UIView class],      @selector(didMoveToWindow), @selector(dtok_didMoveToWindow));
-        dtokSwizzleInstance([UILabel class],     @selector(setFont:),        @selector(dtok_setFont:));
-        dtokSwizzleInstance([UITextView class],  @selector(setFont:),        @selector(dtok_setFont:));
-        dtokSwizzleInstance([UIButton class],    @selector(layoutSubviews),  @selector(dtok_layoutSubviews));
+        dtokSwizzleInstance([UIWindow class],    @selector(makeKeyAndVisible), @selector(dtok_makeKeyAndVisible));
+        dtokSwizzleInstance([UIWindow class],    @selector(didMoveToSuperview),@selector(dtok_didMoveToSuperview));
+        dtokSwizzleInstance([UITableView class], @selector(didMoveToWindow),   @selector(dtok_didMoveToWindow));
+        dtokSwizzleInstance([UIView class],      @selector(didMoveToWindow),   @selector(dtok_didMoveToWindow));
+        dtokSwizzleInstance([UILabel class],     @selector(setFont:),          @selector(dtok_setFont:));
+        dtokSwizzleInstance([UITextView class],  @selector(setFont:),          @selector(dtok_setFont:));
+        dtokSwizzleInstance([UIButton class],    @selector(layoutSubviews),    @selector(dtok_layoutSubviews));
     }
 }
