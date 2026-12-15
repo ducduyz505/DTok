@@ -13,14 +13,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
-      - name: Setup Theos
+      - name: Setup Theos (Fast)
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          git clone --depth=1 https://github.com/theos/theos.git "$THEOS"
+          git clone --depth=1 https://github.com/theos/logos.git "$THEOS/Prefix/Logos" || true
+          git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks" || true
 
       - name: Build DTok.dylib
         run: |
-          make
+          make -j$(sysctl -n hw.ncpu)
 
       - name: Upload DTok.dylib
         uses: actions/upload-artifact@v4
